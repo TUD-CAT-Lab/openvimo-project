@@ -19,9 +19,11 @@ openvimo_project
     └── nginx.conf
 ```
 
-## Development
+## Testing setup
 
-Development is managed from the main `covfee` repository.
+Follow this guide to set up OpenVIMO on your local PC for trying it out, or for development. For deploying online, see the Deployment guide below. You will need a computer (ideally Linux or Mac OS) with:
+- [Python 3 (>= 3.6)](https://www.python.org/downloads/)
+- [Node.js](https://nodejs.org/en/). Make sure that the `npm` command is available in your terminal.
 
 1. Start a local OpenVidu server:
 
@@ -29,7 +31,30 @@ Development is managed from the main `covfee` repository.
 docker run -p 4443:4443 --rm -e OPENVIDU_SECRET=MY_SECRET openvidu/openvidu-dev:2.30.0
 ```
 
-2. From the `covfee` repo root, run:
+This should display a `Dashboard URL`. Open it and make sure that you can join the test OpenVIDU call.
+
+2. Create and activate a fresh Python virtual environment using the environment manager of choice. For example, pick one of:
+
+```
+# pyenv virtualenv
+pyenv virtualenv 3.12 myproject-env     
+pyenv activate myenv
+
+# conda
+conda create -n myenv python=3.12
+conda activate myenv
+
+# venv
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+3. Clone the Covfee repository:
+```
+git clone https://github.com/josedvq/covfee.git
+```
+
+3. With the new environment active, from the `covfee` repo root, run:
 
 ```bash
 # Edit dev/dev.env and set PROJECT_DIR=../openvimo_project
@@ -37,92 +62,99 @@ scripts/dev-setup.sh
 covfee-dev run
 ```
 
-The development environment starts webpack, the Flask backend, the Node Redux store service, and a standalone file server for `www/`.
+Covfee should not be accessible at [localhost:5001](http://localhost:5001)
 
-## Environment files
 
-- `covfee/dev/dev.env`: shared development settings used by `covfee-dev run`
-- `docker/.env`: Docker Compose interpolation and runtime overrides
 
-Important variables:
+## Deploying OpenVIMO online
 
-- `COVFEE_HOST`: public backend hostname used in generated URLs
-- `COVFEE_PORT`: public backend port used in generated URLs
-- `COVFEE_PROJECT_WWW_URL`: public URL of the standalone `www` fileserver
-- `COVFEE_REDUX_STORE_HOST`: hostname of the Node Redux store service
-- `COVFEE_REDUX_STORE_PORT`: port of the Node Redux store service
-- `COVFEE_DATABASE_PATH`: internal database path inside the deploy image/container
-- `COVFEE_OPENVIDU_URL`: URL of the OpenVidu server used by OpenVIMO
-- `COVFEE_OPENVIDU_SECRET`: secret used by Covfee/OpenVIMO when requesting sessions and tokens
+If you want participants to access your study over the internet, treat this as a two-part deployment:
 
-## Docker deployment
+1. Deploy **OpenVidu** first.
+2. Deploy **OpenVIMO** second, and point it at that OpenVidu server.
 
-The default deploy image uses `docker/Dockerfile`, which clones `covfee` from GitHub at build time.
+This project no longer includes an OpenVidu container. You must deploy OpenVidu separately before starting the OpenVIMO Docker stack.
 
-For the default Docker-based workflow:
+### Before you start
+
+Make sure you have:
+
+- a Linux server that will stay online
+- a domain name or public IP address for the platform
+- Docker and Docker Compose installed on the server
+- permission to open the network ports [required by OpenVidu](https://docs.openvidu.io/en/stable/deployment/ce/on-premises/#1-prerequisites)
+
+If you are working inside a university or company network, the OpenVidu ports may need to be opened by your IT team first.
+
+### Step 1: Deploy OpenVidu first
+
+Follow the official OpenVidu on-premise guide:
+
+- [OpenVidu on-premise deployment instructions](https://docs.openvidu.io/en/stable/deployment/ce/on-premises/)
+
+For a first deployment, the simplest path is:
+
+1. Start from a fresh Linux server with Docker and Docker Compose.
+2. Follow the [OpenVIDU deployment instructions](https://docs.openvidu.io/en/stable/deployment/ce/on-premises/) carefully and make sure that the OpenVIDU deployment works correctly. When it is ready, confirm that these work:
+
+- `https://your-openvidu-domain/`
+- `https://your-openvidu-domain/dashboard/`
+
+Log in to the dashboard with:
+
+- username: `OPENVIDUAPP`
+- password: the value of `OPENVIDU_SECRET`
+
+Do not continue until you are sure that OpenVidu is working correctly.
+
+### Step 2: Prepare this OpenVIMO project
+
+Clone this project folder in the machine where you want to run OpenVIMO, then set the variables in `docker/.env`.
+
+Notes:
+
+- `COVFEE_OPENVIDU_URL` must point to the OpenVidu server you deployed in Step 1.
+- `COVFEE_OPENVIDU_SECRET` must exactly match `OPENVIDU_SECRET` from the OpenVidu server.
+- `COVFEE_PROJECT_WWW_URL` must be the public URL where your `www/` files are served (if needed).
+- Use strong passwords and secrets before opening the study to participants.
+
+### Step 3: Build and start OpenVIMO
+
+From inside `openvimo_project/`, run:
 
 ```bash
 docker compose --env-file docker/.env -f docker/docker-compose.yml build
-docker compose --env-file docker/.env -f docker/docker-compose.yml up
+docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 ```
 
-To stop all services:
+### Step 4: Check the deployment
+
+Before running a real study:
+
+1. Open the admin page for OpenVIMO.
+2. Log in with `COVFEE_ADMIN_USERNAME` and `COVFEE_ADMIN_PASSWORD`.
+3. Open the consent and instructions pages and confirm the `www/` files load.
+4. Start a test session yourself.
+5. Confirm that camera, microphone, and video room creation work.
+6. Confirm that OpenVIMO can connect to OpenVidu without errors.
+
+If something fails, check the logs:
+
+```bash
+docker compose --env-file docker/.env -f docker/docker-compose.yml logs -f
+```
+
+### Step 5: Stopping or updating the deployment
+
+To stop the services:
 
 ```bash
 docker compose --env-file docker/.env -f docker/docker-compose.yml down
 ```
 
-This starts:
-
-1. `openvidu`
-2. `covfee`
-3. `store` from `covfee/store`
-4. `www`
-
-By default the services are exposed at:
-
-- Covfee admin: `http://localhost:5002/admin#`
-- Fileserver: `http://localhost:8002/`
-- OpenVidu dashboard: `https://localhost:4443/`
-
-The backend image clones the remote `covfee` repository into `/opt/covfee`, installs it in editable mode, installs the Node dependencies for `covfee/shared`, `covfee/client`, and `store`, then copies this project into `/opt/covfee-project` and runs `covfee make . --deploy --no-launch` during the image build using variables forwarded from `docker/.env`. At runtime the same `docker/.env` file is injected into the containers, and only the `www/` folder is mounted from the host.
-
-### Building with a local `covfee` checkout
-
-For local testing, `docker/Dockerfile.local` copies the sibling `covfee/` directory from the monorepo instead of cloning from GitHub. `docker/docker-compose.local.yml` overrides the default build config so `covfee` and `store` both build from that local checkout while `openvidu` and `www` keep using the same service definitions.
-
-Run these commands from inside `openvimo_project/`:
+If you change `docker/.env`, rebuild and restart:
 
 ```bash
-docker compose \
-  --env-file docker/.env \
-  -f docker/docker-compose.yml \
-  -f docker/docker-compose.local.yml \
-  build
+docker compose --env-file docker/.env -f docker/docker-compose.yml build
+docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 ```
-
-Start all services:
-
-```bash
-docker compose \
-  --env-file docker/.env \
-  -f docker/docker-compose.yml \
-  -f docker/docker-compose.local.yml \
-  up
-```
-
-Stop all services:
-
-```bash
-docker compose \
-  --env-file docker/.env \
-  -f docker/docker-compose.yml \
-  -f docker/docker-compose.local.yml \
-  down
-```
-
-The local override changes the Docker build context to the monorepo root, so this layout expects `openvimo_project/` and `covfee/` to be sibling directories. Docker will send everything under that root unless a top-level `.dockerignore` is added.
-
-## Production notes
-
-For production, deploy OpenVidu separately using the official on-premise instructions. Then point `COVFEE_OPENVIDU_URL` and `COVFEE_OPENVIDU_SECRET` at that installation, rebuild the image, and deploy the `covfee`, `store`, and `www` services without the bundled `openvidu` development container.

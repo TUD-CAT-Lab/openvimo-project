@@ -1,12 +1,4 @@
 services:
-  openvidu:
-    image: openvidu/openvidu-dev:2.30.0
-    environment:
-      OPENVIDU_SECRET: ${OPENVIDU_SECRET:-MY_SECRET}
-    ports:
-      - "${OPENVIDU_PORT:-4443}:4443"
-    restart: unless-stopped
-
   covfee:
     build:
       context: ..
@@ -23,14 +15,13 @@ services:
         COVFEE_REDUX_STORE_HOST: ${COVFEE_REDUX_STORE_HOST:-store}
         COVFEE_REDUX_STORE_PORT: ${COVFEE_REDUX_STORE_PORT:-5555}
         COVFEE_DATABASE_PATH: ${COVFEE_DATABASE_PATH:-/var/lib/covfee/database.covfee.db}
-        COVFEE_OPENVIDU_URL: ${COVFEE_OPENVIDU_URL:-http://openvidu:4443/}
+        COVFEE_OPENVIDU_URL: ${COVFEE_OPENVIDU_URL:-https://openvidu.example.com/}
         COVFEE_OPENVIDU_SECRET: ${COVFEE_OPENVIDU_SECRET:-MY_SECRET}
     working_dir: /opt/covfee-project
     env_file:
       - .env
     command: covfee start . --deploy --host "${COVFEE_BIND_HOST:-0.0.0.0}" --port "${COVFEE_BIND_PORT:-5000}"
     depends_on:
-      - openvidu
       - store
     ports:
       - "${COVFEE_PORT:-5002}:${COVFEE_BIND_PORT:-5000}"
@@ -52,7 +43,7 @@ services:
         COVFEE_REDUX_STORE_HOST: ${COVFEE_REDUX_STORE_HOST:-store}
         COVFEE_REDUX_STORE_PORT: ${COVFEE_REDUX_STORE_PORT:-5555}
         COVFEE_DATABASE_PATH: ${COVFEE_DATABASE_PATH:-/var/lib/covfee/database.covfee.db}
-        COVFEE_OPENVIDU_URL: ${COVFEE_OPENVIDU_URL:-http://openvidu:4443/}
+        COVFEE_OPENVIDU_URL: ${COVFEE_OPENVIDU_URL:-https://openvidu.example.com/}
         COVFEE_OPENVIDU_SECRET: ${COVFEE_OPENVIDU_SECRET:-MY_SECRET}
     working_dir: /opt/covfee/store
     env_file:
